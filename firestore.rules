@@ -1,0 +1,247 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny all by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Global hardened helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isBoundedStringList(val, maxItems) {
+      return val is list && val.size() <= maxItems && (val.size() == 0 || val[0] is string);
+    }
+
+    function isValidTimestamp(val) {
+      return val is timestamp && val <= request.time;
+    }
+
+    // --- Entity validators ---
+    function isValidUserProfile(data, userId) {
+      return data.userId == userId &&
+        isValidString(data.displayName, 1, 80) &&
+        data.preferredLanguage in ['ENGLISH', 'HINDI', 'GUJARATI', 'HINGLISH'] &&
+        isValidString(data.addressAs, 1, 30) &&
+        data.responseLength in ['CONCISE', 'BALANCED', 'DETAILED'] &&
+        data.autoSpeak is bool &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidChatMessage(data, userId) {
+      return data.userId == userId &&
+        data.role in ['USER', 'ASSISTANT', 'SYSTEM'] &&
+        isValidString(data.content, 1, 16000) &&
+        isValidString(data.provider, 1, 60) &&
+        isValidString(data.model, 1, 120) &&
+        data.latencyMs is int && data.latencyMs >= 0 && data.latencyMs <= 600000 &&
+        isBoundedStringList(data.sources, 20) &&
+        isValidTimestamp(data.createdAt);
+    }
+
+    function isValidDenoTask(data, userId) {
+      return data.userId == userId &&
+        isValidString(data.title, 1, 200) &&
+        isValidString(data.details, 0, 2000) &&
+        isValidString(data.dueLabel, 0, 80) &&
+        data.completed is bool &&
+        data.priority in ['LOW', 'NORMAL', 'HIGH'] &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidDenoNote(data, userId) {
+      return data.userId == userId &&
+        isValidString(data.title, 1, 200) &&
+        isValidString(data.content, 0, 12000) &&
+        isValidString(data.category, 1, 50) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidDenoMemory(data, userId) {
+      return data.userId == userId &&
+        isValidString(data.memoryKey, 1, 100) &&
+        isValidString(data.memoryValue, 1, 1000) &&
+        isValidString(data.category, 1, 50) &&
+        data.enabled is bool &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidPairedDevice(data, userId) {
+      return data.userId == userId &&
+        isValidString(data.name, 1, 80) &&
+        data.deviceType in ['WINDOWS_LAPTOP', 'ANDROID_PHONE', 'OTHER'] &&
+        isValidString(data.hostAddress, 1, 255) &&
+        data.port is int && data.port >= 1 && data.port <= 65535 &&
+        isValidString(data.macAddress, 0, 32) &&
+        isBoundedStringList(data.capabilities, 30) &&
+        data.useTls is bool &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidActivityLog(data, userId) {
+      return data.userId == userId &&
+        isValidString(data.action, 1, 120) &&
+        isValidString(data.targetDevice, 1, 80) &&
+        data.status in ['SUCCESS', 'CANCELLED', 'ERROR', 'PENDING'] &&
+        isValidString(data.detail, 0, 1000) &&
+        isValidTimestamp(data.createdAt);
+    }
+
+    // --- User-isolated collections ---
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId) &&
+        isValidId(userId) &&
+        incoming().keys().hasAll(['userId', 'displayName', 'preferredLanguage', 'addressAs', 'responseLength', 'autoSpeak', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'displayName', 'preferredLanguage', 'addressAs', 'responseLength', 'autoSpeak', 'createdAt', 'updatedAt']) &&
+        isValidUserProfile(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'preferredLanguage', 'addressAs', 'responseLength', 'autoSpeak', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      match /messages/{messageId} {
+        allow get: if isOwner(userId) && isValidId(messageId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(messageId) &&
+          incoming().keys().hasAll(['userId', 'role', 'content', 'provider', 'model', 'latencyMs', 'sources', 'createdAt']) &&
+          incoming().keys().hasOnly(['userId', 'role', 'content', 'provider', 'model', 'latencyMs', 'sources', 'createdAt']) &&
+          isValidChatMessage(incoming(), userId);
+
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(messageId);
+      }
+
+      match /tasks/{taskId} {
+        allow get: if isOwner(userId) && isValidId(taskId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(taskId) &&
+          incoming().keys().hasAll(['userId', 'title', 'details', 'dueLabel', 'completed', 'priority', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'title', 'details', 'dueLabel', 'completed', 'priority', 'createdAt', 'updatedAt']) &&
+          isValidDenoTask(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+          isValidId(taskId) &&
+          isValidDenoTask(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'details', 'dueLabel', 'completed', 'priority', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(taskId);
+      }
+
+      match /notes/{noteId} {
+        allow get: if isOwner(userId) && isValidId(noteId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(noteId) &&
+          incoming().keys().hasAll(['userId', 'title', 'content', 'category', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'title', 'content', 'category', 'createdAt', 'updatedAt']) &&
+          isValidDenoNote(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+          isValidId(noteId) &&
+          isValidDenoNote(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'content', 'category', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(noteId);
+      }
+
+      match /memories/{memoryId} {
+        allow get: if isOwner(userId) && isValidId(memoryId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(memoryId) &&
+          incoming().keys().hasAll(['userId', 'memoryKey', 'memoryValue', 'category', 'enabled', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'memoryKey', 'memoryValue', 'category', 'enabled', 'createdAt', 'updatedAt']) &&
+          isValidDenoMemory(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+          isValidId(memoryId) &&
+          isValidDenoMemory(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['memoryKey', 'memoryValue', 'category', 'enabled', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(memoryId);
+      }
+
+      match /devices/{deviceId} {
+        allow get: if isOwner(userId) && isValidId(deviceId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(deviceId) &&
+          incoming().keys().hasAll(['userId', 'name', 'deviceType', 'hostAddress', 'port', 'macAddress', 'capabilities', 'useTls', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'name', 'deviceType', 'hostAddress', 'port', 'macAddress', 'capabilities', 'useTls', 'createdAt', 'updatedAt']) &&
+          isValidPairedDevice(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+          isValidId(deviceId) &&
+          isValidPairedDevice(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'deviceType', 'hostAddress', 'port', 'macAddress', 'capabilities', 'useTls', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(deviceId);
+      }
+
+      match /activity/{logId} {
+        allow get: if isOwner(userId) && isValidId(logId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(logId) &&
+          incoming().keys().hasAll(['userId', 'action', 'targetDevice', 'status', 'detail', 'createdAt']) &&
+          incoming().keys().hasOnly(['userId', 'action', 'targetDevice', 'status', 'detail', 'createdAt']) &&
+          isValidActivityLog(incoming(), userId);
+
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(logId);
+      }
+    }
+  }
+}

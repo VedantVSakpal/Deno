@@ -1,0 +1,143 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "User preferences and assistant persona settings for DENO.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "displayName": { "type": "string", "description": "Preferred user name." },
+        "preferredLanguage": { "type": "string", "enum": ["ENGLISH", "HINDI", "GUJARATI", "HINGLISH"] },
+        "addressAs": { "type": "string", "description": "How DENO addresses the user (e.g. Sir)." },
+        "responseLength": { "type": "string", "enum": ["CONCISE", "BALANCED", "DETAILED"] },
+        "autoSpeak": { "type": "boolean", "description": "Speak responses aloud automatically." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Set with FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Set with FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "displayName", "preferredLanguage", "addressAs", "responseLength", "autoSpeak", "createdAt", "updatedAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "A single user or DENO conversation turn.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "role": { "type": "string", "enum": ["USER", "ASSISTANT", "SYSTEM"] },
+        "content": { "type": "string" },
+        "provider": { "type": "string" },
+        "model": { "type": "string" },
+        "latencyMs": { "type": "integer" },
+        "sources": { "type": "array", "description": "Source URLs for grounded/web answers." },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "role", "content", "provider", "model", "latencyMs", "sources", "createdAt"]
+    },
+    "DenoTask": {
+      "title": "DenoTask",
+      "description": "A user task or reminder managed by DENO.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "details": { "type": "string" },
+        "dueLabel": { "type": "string" },
+        "completed": { "type": "boolean" },
+        "priority": { "type": "string", "enum": ["LOW", "NORMAL", "HIGH"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "details", "dueLabel", "completed", "priority", "createdAt", "updatedAt"]
+    },
+    "DenoNote": {
+      "title": "DenoNote",
+      "description": "A personal note or knowledge entry.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "content": { "type": "string" },
+        "category": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "content", "category", "createdAt", "updatedAt"]
+    },
+    "DenoMemory": {
+      "title": "DenoMemory",
+      "description": "User-controlled persistent memory item for DENO.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "memoryKey": { "type": "string" },
+        "memoryValue": { "type": "string" },
+        "category": { "type": "string" },
+        "enabled": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "memoryKey", "memoryValue", "category", "enabled", "createdAt", "updatedAt"]
+    },
+    "PairedDevice": {
+      "title": "PairedDevice",
+      "description": "Paired Windows laptop or companion device configuration (no raw secrets stored in plaintext).",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "name": { "type": "string" },
+        "deviceType": { "type": "string", "enum": ["WINDOWS_LAPTOP", "ANDROID_PHONE", "OTHER"] },
+        "hostAddress": { "type": "string" },
+        "port": { "type": "integer" },
+        "macAddress": { "type": "string" },
+        "capabilities": { "type": "array" },
+        "useTls": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "name", "deviceType", "hostAddress", "port", "macAddress", "capabilities", "useTls", "createdAt", "updatedAt"]
+    },
+    "ActivityLog": {
+      "title": "ActivityLog",
+      "description": "Audit log of actions executed by DENO.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "action": { "type": "string" },
+        "targetDevice": { "type": "string" },
+        "status": { "type": "string", "enum": ["SUCCESS", "CANCELLED", "ERROR", "PENDING"] },
+        "detail": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "action", "targetDevice", "status", "detail", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Per-user DENO profile and preferences."
+    },
+    "/users/{userId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Per-user conversation history."
+    },
+    "/users/{userId}/tasks/{taskId}": {
+      "schema": { "$ref": "#/entities/DenoTask" },
+      "description": "Per-user tasks and reminders."
+    },
+    "/users/{userId}/notes/{noteId}": {
+      "schema": { "$ref": "#/entities/DenoNote" },
+      "description": "Per-user personal notes."
+    },
+    "/users/{userId}/memories/{memoryId}": {
+      "schema": { "$ref": "#/entities/DenoMemory" },
+      "description": "Per-user controllable AI memories."
+    },
+    "/users/{userId}/devices/{deviceId}": {
+      "schema": { "$ref": "#/entities/PairedDevice" },
+      "description": "Per-user paired devices."
+    },
+    "/users/{userId}/activity/{logId}": {
+      "schema": { "$ref": "#/entities/ActivityLog" },
+      "description": "Per-user action audit logs."
+    }
+  }
+}

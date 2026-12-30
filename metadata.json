@@ -1,0 +1,6 @@
+{
+  "name": "DENO",
+  "description": "Your Intelligence. Your Command. Personal AI assistant with voice activation, Gemini AI, offline device controls, productivity tools, and Windows laptop pairing.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
